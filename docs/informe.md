@@ -8,7 +8,50 @@ La imagen `monedas.jpg` muestra monedas de distinto valor y tamaño y dos dados 
 - **B)** Clasificar los distintos tipos de monedas y contarlas.
 - **C)** Determinar el valor de la cara superior de cada dado y contarlos.
 
-La solución está en `src/problema1_monedas_dados.py`. El script recorre las etapas en orden, en una sección por etapa: análisis del fondo, intento con top-hat, bordes, máscara, monedas y dados, tipos de moneda, valor de los dados y resultado. En cada una imprime sus resultados, muestra la figura en pantalla y la guarda en `resultados/problema1/`. Usa dos funciones de la cátedra: `imshow`, de la Unidad 3, con los mismos cambios que en el TP1, e `imfillhole`, la versión con `cv2.floodFill` del rellenado de huecos de la Unidad 6. La única función propia es `contar_regiones`, que cuenta las regiones de una máscara con `cv2.connectedComponents`.
+La solución está en `src/problema1_monedas_dados.py`. El script recorre las etapas en orden, una sección por etapa, y en cada una imprime sus resultados, muestra la figura en pantalla y la guarda en `resultados/problema1/`. Las dos primeras secciones analizan el fondo y prueban un umbral global y el top-hat, que se descartan (secciones 1.2 y 1.3). El diagrama siguiente resume el camino que sí se usa: la técnica de cada paso, para qué se usa y lo que da en esta imagen.
+
+<!--raw-typst
+#let paso(titulo, detalle) = box(stroke: 0.6pt, radius: 3pt, inset: (x: 6pt, y: 3pt), width: 100%)[#strong(titulo) · #text(size: 8pt, detalle)]
+#let resultado(titulo, detalle) = box(stroke: 0.6pt, radius: 3pt, inset: (x: 6pt, y: 3pt), width: 100%)[#strong(titulo) \ #text(size: 8pt, detalle)]
+#let punta = polygon(fill: black, (0pt, 0pt), (6pt, 0pt), (3pt, 4.5pt))
+#let flecha = block(width: 100%, height: 9pt)[#place(top + center, line(angle: 90deg, length: 5pt, stroke: 0.6pt)) #place(bottom + center, punta)]
+#let rama(condicion) = box(width: 100%, height: 17pt)[#place(top + center, line(angle: 90deg, length: 13pt, stroke: 0.6pt)) #place(bottom + center, punta) #place(horizon + left, dx: 50% + 6pt, text(size: 8pt, fill: gray.darken(40%), condicion))]
+#align(center, block(width: 94%, breakable: false)[
+  #set par(justify: false, spacing: 2pt, leading: 0.45em)
+  #set block(spacing: 2pt)
+  #set text(size: 9pt)
+  #set align(center)
+  #show raw.where(block: false): it => text(font: ("Consolas", "DejaVu Sans Mono"), size: 7.5pt, it.text)
+  #paso[Imagen en grises][`cv2.cvtColor`: los pasos siguientes trabajan con la intensidad]
+  #flecha
+  #paso[Suavizado gaussiano][`cv2.GaussianBlur`: atenúa el ruido para que no genere bordes]
+  #flecha
+  #paso[Detección de bordes][`cv2.Canny`: marca los contornos, que no dependen del gradiente del tapete]
+  #flecha
+  #block(stroke: (paint: gray, dash: "dashed"), radius: 4pt, inset: 5pt, width: 100%)[
+    #text(size: 8pt, fill: gray.darken(40%))[Máscara de los objetos]
+    #paso[Dilatación][`cv2.dilate`: cierra los cortes de los contornos]
+    #flecha
+    #paso[Relleno de huecos][`imfillhole`: rellena el interior de cada contorno cerrado]
+    #flecha
+    #paso[Erosión][`cv2.erode`: devuelve a los objetos su tamaño]
+    #flecha
+    #paso[Apertura][`cv2.morphologyEx`: borra las manchas del tapete y separa dos monedas que quedaban unidas]
+    #text(size: 8pt)[Resultado: 19 objetos, uno por moneda o dado]
+  ]
+  #flecha
+  #paso[Factor de forma (ítem A)][contorno, área y perímetro: #box[ρ = 4πA/P²] da 1 en un círculo y 0,785 en un cuadrado]
+  #stack(spacing: 0pt,
+    box(width: 0pt, height: 6pt, place(top + center, line(angle: 90deg, length: 6pt, stroke: 0.6pt))),
+    line(length: 50% + 4pt, stroke: 0.6pt),
+    grid(columns: (1fr, 1fr), column-gutter: 8pt, rama[ρ de 0,8 o más: 17 monedas], rama[ρ menor a 0,8: 2 dados]))
+  #grid(columns: (1fr, 1fr), column-gutter: 8pt,
+    resultado[Tipo de moneda (ítem B)][cada valor tiene otro tamaño: se ordenan por área y un salto de más del 10 % empieza otro tipo \ Resultado: 9 de 10 centavos, 5 de 1 peso y 3 de 50 centavos],
+    resultado[Valor del dado (ítem C)][los puntos son huecos oscuros en la cara blanca (Otsu y `RETR_CCOMP`); cuenta los de más del 2 % del dado, para dejar afuera el ruido y los de las caras laterales \ Resultado: 5 y 3])
+])
+-->
+
+Usa dos funciones de la cátedra: `imshow`, de la Unidad 3, con los mismos cambios que en el TP1, e `imfillhole`, la versión con `cv2.floodFill` del rellenado de huecos de la Unidad 6. La única función propia es `contar_regiones`, que cuenta las regiones de una máscara con `cv2.connectedComponents`.
 
 ### Análisis de la imagen
 
@@ -214,7 +257,41 @@ Las doce imágenes `img01.png` a `img12.png`, de 640×360 píxeles, muestran la 
 
 La solución está en `src/problema2_patentes.py`. Como propuso la cátedra al presentar el TP, primero busca los caracteres y después, a partir de ellos, la placa. El script primero muestra el detalle de cada paso con la imagen `img01.png` y después procesa las doce imágenes en un ciclo, con una figura por etapa. Muestra cada figura en pantalla y la guarda en `resultados/problema2/`.
 
-El script se organiza en una función por paso. `binarizar` umbraliza la imagen en grises; `candidatos` busca las componentes con forma de carácter; `cadena_mas_larga` busca entre ellas la secuencia más larga de caracteres alineados; `separaciones` y `es_patente` verifican que la secuencia tenga dos grupos de tres; y `elegir_umbral` prueba todos los umbrales y elige uno. Con los caracteres, `rectangulo` y `agrandar` arman la caja de la placa. `procesar` aplica todos esos pasos a una imagen. El resto de las funciones (`imshow`, de la Unidad 3, `zona_alrededor`, `dibujar_cajas` y `curva_de_umbrales`) solo arman las figuras.
+El script se organiza en una función por paso. El diagrama siguiente muestra los pasos en orden, la función que hace cada uno y para qué. Los cuatro pasos del recuadro punteado se repiten con cada umbral, porque el umbral se elige al final, según con cuáles aparece una patente. Por eso las secciones siguientes muestran cada paso en la imagen 1 con el umbral que termina eligiéndose, y la sección 2.6 explica cómo se elige.
+
+<!--raw-typst
+#let paso(titulo, detalle) = box(stroke: 0.6pt, radius: 3pt, inset: (x: 6pt, y: 3pt), width: 100%)[#strong(titulo) · #text(size: 8pt, detalle)]
+#let punta = polygon(fill: black, (0pt, 0pt), (6pt, 0pt), (3pt, 4.5pt))
+#let flecha = block(width: 100%, height: 9pt)[#place(top + center, line(angle: 90deg, length: 5pt, stroke: 0.6pt)) #place(bottom + center, punta)]
+#align(center, block(width: 94%, breakable: false)[
+  #set par(justify: false, spacing: 2pt, leading: 0.45em)
+  #set block(spacing: 2pt)
+  #set text(size: 9pt)
+  #set align(center)
+  #show raw.where(block: false): it => text(font: ("Consolas", "DejaVu Sans Mono"), size: 7.5pt, it.text)
+  #paso[Imagen en grises][`cv2.cvtColor`: los caracteres, blancos, se separan por su nivel de gris]
+  #flecha
+  #block(stroke: (paint: gray, dash: "dashed"), radius: 4pt, inset: 5pt, width: 100%)[
+    #text(size: 8pt, fill: gray.darken(40%))[Para cada umbral de 40 a 230, porque el que separa los caracteres cambia de una imagen a otra]
+    #paso[Binarización][`binarizar` con `cv2.threshold`: deja en blanco lo que es más claro que el umbral]
+    #flecha
+    #paso[Candidatos a carácter][`candidatos` con `cv2.connectedComponentsWithStats`: las de forma de carácter]
+    #flecha
+    #paso[Cadena más larga][`cadena_mas_larga`: busca caracteres seguidos, de alto parecido, alineados y cercanos]
+    #flecha
+    #paso[¿Es una patente?][`es_patente`: exige 6 caracteres en dos grupos de 3, como dice la pista]
+  ]
+  #flecha
+  #paso[Elección del umbral][`elegir_umbral`: el del medio de los válidos (si no hay, de los de cadena más larga)]
+  #flecha
+  #paso[Caracteres (ítem B)][la cadena con el umbral elegido]
+  #flecha
+  #paso[Placa (ítem A)][`rectangulo` y `agrandar`: la caja de los caracteres, agrandada para incluir el marco y la inscripción]
+  #text(size: 8pt)[Resultado: 11 de las 12 placas con sus 6 caracteres (con un único umbral, el de Otsu, 6)]
+])
+-->
+
+`procesar` aplica todos los pasos a una imagen. El resto de las funciones (`imshow`, de la Unidad 3, `zona_alrededor`, `dibujar_cajas` y `curva_de_umbrales`) solo arman las figuras.
 
 ### Lo que se sabe de una patente
 

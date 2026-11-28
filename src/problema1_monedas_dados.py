@@ -7,6 +7,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import Patch
 
+# ======================================================================================
+# 1. PARÁMETROS Y FUNCIONES
+# Rutas, parámetros de cada paso y funciones auxiliares.
+# ======================================================================================
+
 # Rutas relativas a la raíz del repositorio, desde donde se ejecuta el script.
 IMAGEN = Path("datos") / "monedas.jpg"
 CARPETA_SALIDA = Path("resultados") / "problema1"
@@ -75,7 +80,12 @@ def contar_regiones(mascara):
     return n - 1
 
 
-# --- Imagen original y fondo ----------------------------------------------------
+# ======================================================================================
+# 2. ANÁLISIS DEL FONDO E INTENTOS DESCARTADOS
+# Lee la imagen y prueba un umbral global y el top-hat, que no sirven en esta imagen.
+# ======================================================================================
+
+# --- Imagen original y fondo ----------------------------------------------------------
 img = cv2.imread(str(IMAGEN))
 if img is None:
     raise FileNotFoundError(f"No se pudo leer la imagen: {IMAGEN}")
@@ -107,7 +117,7 @@ plt.tight_layout()
 plt.savefig(CARPETA_SALIDA / "01_fondo_y_otsu.png", dpi=150, bbox_inches="tight")
 plt.show()
 
-# --- Intento con top-hat ----------------------------------------------------------
+# --- Intento con top-hat --------------------------------------------------------------
 # Unidad 6: la apertura con un elemento más grande que los objetos los borra y
 # deja una estimación del fondo; restarla deja un fondo uniforme (top-hat). El
 # elemento tiene que superar a la moneda más grande, de unos 366 píxeles de
@@ -134,7 +144,13 @@ plt.tight_layout()
 plt.savefig(CARPETA_SALIDA / "02_intento_top_hat.png", dpi=150, bbox_inches="tight")
 plt.show()
 
-# --- Bordes ---------------------------------------------------------------------
+
+# ======================================================================================
+# 3. SOLUCIÓN (ÍTEMS A, B Y C)
+# Bordes y morfología para segmentar; factor de forma, área y huecos para clasificar.
+# ======================================================================================
+
+# --- Bordes ---------------------------------------------------------------------------
 # Como en los ejemplos de la Unidad 3, se suaviza antes de aplicar Canny.
 suavizada = cv2.GaussianBlur(gris, (0, 0), SIGMA)
 bordes = cv2.Canny(suavizada, CANNY_BAJO, CANNY_ALTO)
@@ -151,7 +167,7 @@ plt.tight_layout()
 plt.savefig(CARPETA_SALIDA / "03_bordes.png", dpi=150, bbox_inches="tight")
 plt.show()
 
-# --- Máscara de los objetos -------------------------------------------------------
+# --- Máscara de los objetos -----------------------------------------------------------
 elemento_cierre = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (LADO_CIERRE, LADO_CIERRE))
 elemento_apertura = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (LADO_APERTURA, LADO_APERTURA))
 
@@ -197,7 +213,7 @@ plt.tight_layout()
 plt.savefig(CARPETA_SALIDA / "05_detalle_morfologia.png", dpi=150, bbox_inches="tight")
 plt.show()
 
-# --- A. Monedas y dados ---------------------------------------------------------
+# --- A. Monedas y dados ---------------------------------------------------------------
 # Factor de forma de la pista de la cátedra, multiplicado por 4 pi para que un
 # círculo dé 1. Valores ideales, con radio 1 y lado 1:
 area_circulo, perimetro_circulo = np.pi, 2 * np.pi
@@ -263,7 +279,7 @@ plt.title("Área y factor de forma de cada objeto")
 plt.savefig(CARPETA_SALIDA / "07_area_y_factor_de_forma.png", dpi=150, bbox_inches="tight")
 plt.show()
 
-# --- B. Tipos de moneda ------------------------------------------------------------
+# --- B. Tipos de moneda ---------------------------------------------------------------
 # Se ordenan las monedas de menor a mayor área y se recorren comparando cada una
 # con la anterior: si es más de un 10 % mayor, empieza un tipo nuevo.
 monedas.sort(key=lambda moneda: moneda["area"])
@@ -296,7 +312,7 @@ plt.title("Área de cada moneda")
 plt.savefig(CARPETA_SALIDA / "08_areas_monedas.png", dpi=150, bbox_inches="tight")
 plt.show()
 
-# --- C. Valor de los dados ---------------------------------------------------------
+# --- C. Valor de los dados ------------------------------------------------------------
 # Los puntos son huecos oscuros dentro de la cara blanca del dado. Los de las caras
 # laterales se ven de costado y ocupan menos área que los de la cara superior.
 plt.figure(figsize=(12, 4 * len(dados)))
@@ -348,7 +364,7 @@ plt.tight_layout()
 plt.savefig(CARPETA_SALIDA / "09_dados.png", dpi=150, bbox_inches="tight")
 plt.show()
 
-# --- Resultado ------------------------------------------------------------------
+# --- Resultado ------------------------------------------------------------------------
 img_resultado = img_rgb.copy()
 for moneda in monedas:
     cv2.drawContours(img_resultado, [moneda["contorno"]], -1, COLORES_TIPO[moneda["tipo"]], 16)

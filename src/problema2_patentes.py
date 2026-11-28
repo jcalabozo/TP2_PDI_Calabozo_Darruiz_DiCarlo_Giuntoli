@@ -7,6 +7,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import Rectangle
 
+# ======================================================================================
+# 1. PARÁMETROS Y FUNCIONES
+# Rutas, parámetros y funciones. procesar aplica todos los pasos a una imagen.
+# ======================================================================================
+
 # Rutas relativas a la raíz del repositorio, desde donde se ejecuta el script.
 CARPETA_IMAGENES = Path("datos") / "Patentes"
 CARPETA_SALIDA = Path("resultados") / "problema2"
@@ -35,6 +40,8 @@ MARGEN_ABAJO = 0.5
 SALTO_UMBRAL = 20
 
 
+# --- Función de la cátedra para mostrar imágenes --------------------------------------
+
 def imshow(img, new_fig=False, title=None, color_img=False, blocking=False, colorbar=False, ticks=False):
     """Muestra una imagen con matplotlib (función imshow de la Unidad 3, con los cambios del TP1)."""
     if new_fig:
@@ -54,6 +61,8 @@ def imshow(img, new_fig=False, title=None, color_img=False, blocking=False, colo
     if new_fig:
         plt.show(block=blocking)
 
+
+# --- Funciones de procesamiento -------------------------------------------------------
 
 def binarizar(gris, umbral):
     """Imagen binaria con blanco donde el gris supera el umbral."""
@@ -209,6 +218,8 @@ def procesar(ruta):
     }
 
 
+# --- Funciones para las figuras -------------------------------------------------------
+
 def zona_alrededor(placa, forma):
     """Zona que se muestra en las figuras: media placa a cada lado y una placa arriba y abajo."""
     x, y, ancho, alto = placa
@@ -239,9 +250,13 @@ def curva_de_umbrales(resultado):
     plt.ylim(-0.3, 7)
 
 
+# ======================================================================================
+# 2. PASOS INTERMEDIOS CON img01
+# Muestra cada paso con img01: binarización, candidatos, elección del umbral y placa.
+# ======================================================================================
+
 CARPETA_SALIDA.mkdir(parents=True, exist_ok=True)
 
-# --- Detalle del procesamiento de img01 ---------------------------------------------
 detalle = procesar(CARPETA_IMAGENES / f"{IMAGEN_DETALLE}.png")
 umbral = detalle["umbral"]
 conteo = detalle["conteo"]
@@ -343,7 +358,12 @@ plt.tight_layout()
 plt.savefig(CARPETA_SALIDA / "04_detalle_placa.png", dpi=120, bbox_inches="tight")
 plt.show()
 
-# --- Procesamiento de las doce imágenes ----------------------------------------------
+
+# ======================================================================================
+# 3. SOLUCIÓN PARA LAS DOCE IMÁGENES (ÍTEMS A Y B)
+# Aplica procesar a las doce imágenes y muestra una figura por etapa con todas.
+# ======================================================================================
+
 print("\n=== Las doce imágenes ===")
 resultados = []
 for ruta in sorted(CARPETA_IMAGENES.glob("img*.png")):
@@ -405,7 +425,7 @@ plt.tight_layout()
 plt.savefig(CARPETA_SALIDA / "08_caracteres.png", dpi=120, bbox_inches="tight")
 plt.show()
 
-# --- Resumen ------------------------------------------------------------------------
+# --- Resumen --------------------------------------------------------------------------
 print("\nImagen  Umbral  Caracteres  Placa (x, y, ancho, alto)")
 for resultado in resultados:
     print(f"{resultado['nombre']:6s}  {resultado['umbral']:6d}  {len(resultado['caracteres']):10d}  {resultado['placa']}")
