@@ -31,7 +31,7 @@ MARGEN_LADOS = 0.4
 MARGEN_ARRIBA = 0.8
 MARGEN_ABAJO = 0.5
 
-# Para mostrar qué pasa por debajo y por encima de los umbrales elegibles.
+# Para mostrar qué pasa por debajo y por encima de los umbrales válidos.
 SALTO_UMBRAL = 20
 
 
@@ -99,8 +99,8 @@ def cadena_mas_larga(cajas):
         for caja in cajas[i + 1:]:
             ultima = cadena[-1]
             espacio = caja[0] - (ultima[0] + ultima[2])
-            # Cerca: empieza después de la mitad de la anterior y no está lejos.
-            cercana = -ultima[2] / 2 < espacio <= SEPARACION_MAX * alto
+            # Cerca: empieza después de que termina la anterior y no está lejos.
+            cercana = 0 <= espacio <= SEPARACION_MAX * alto
             # Alto parecido al del primer carácter.
             parecida = abs(caja[3] - alto) <= TOLERANCIA_ALTO * alto
             # Alineada: centro vertical parecido al de la anterior.
@@ -148,7 +148,7 @@ def elegir_umbral(gris):
         largo_maximo = max(len(cadena) for cadena in cadenas.values())
         elegibles = [umbral for umbral in UMBRALES if len(cadenas[umbral]) == largo_maximo]
     umbral = elegibles[len(elegibles) // 2]
-    return umbral, cadenas, validos, elegibles
+    return umbral, cadenas, validos
 
 
 def rectangulo(cajas):
@@ -170,34 +170,6 @@ def agrandar(izquierda, arriba, derecha, abajo, alto_caracter, forma):
     return x0, y0, x1 - x0, y1 - y0
 
 
-def enderezar_placa(img_rgb, caracteres, placa, alto_caracter):
-    """Rota la imagen para que la placa quede horizontal y recorta la placa.
-
-    Devuelve el recorte, el ángulo y la recta de las bases de los caracteres.
-    """
-    # La inclinación sale de la recta que mejor ajusta las bases de los caracteres.
-    centros_x = [x + ancho / 2 for x, y, ancho, alto in caracteres]
-    bases_y = [y + alto for x, y, ancho, alto in caracteres]
-    pendiente, ordenada = np.polyfit(centros_x, bases_y, 1)
-    angulo = np.degrees(np.arctan(pendiente))
-
-    # Unidad 4: rotación alrededor del centro de la placa.
-    x, y, ancho, alto = placa
-    rotacion = cv2.getRotationMatrix2D((x + ancho / 2, y + alto / 2), angulo, 1)
-    alto_img, ancho_img = img_rgb.shape[:2]
-    img_rotada = cv2.warpAffine(img_rgb, rotacion, (ancho_img, alto_img), flags=cv2.INTER_CUBIC)
-
-    # Las esquinas de los caracteres se llevan a la imagen rotada con la misma
-    # matriz, y la placa se recorta alrededor de ellas con los mismos márgenes.
-    esquinas = []
-    for cx, cy, c_ancho, c_alto in caracteres:
-        esquinas += [[cx, cy], [cx + c_ancho, cy], [cx, cy + c_alto], [cx + c_ancho, cy + c_alto]]
-    esquinas = cv2.transform(np.array([esquinas], dtype=np.float32), rotacion)[0]
-    rx, ry, r_ancho, r_alto = agrandar(esquinas[:, 0].min(), esquinas[:, 1].min(),
-                                       esquinas[:, 0].max(), esquinas[:, 1].max(), alto_caracter, img_rgb.shape)
-    return img_rotada[ry:ry + r_alto, rx:rx + r_ancho], angulo, (pendiente, ordenada)
-
-
 def procesar(ruta):
     """Aplica todos los pasos a una imagen y devuelve sus resultados en un diccionario."""
     img = cv2.imread(str(ruta))
@@ -206,7 +178,7 @@ def procesar(ruta):
     img_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
     gris = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
-    umbral, cadenas, validos, elegibles = elegir_umbral(gris)
+    umbral, cadenas, validos = elegir_umbral(gris)
     caracteres = cadenas[umbral]
     binaria = binarizar(gris, umbral)
     cajas, conteo = candidatos(binaria)
@@ -218,7 +190,6 @@ def procesar(ruta):
     alto_caracter = np.median([alto for x, y, ancho, alto in caracteres])
     izquierda, arriba, derecha, abajo = rectangulo(caracteres)
     placa = agrandar(izquierda, arriba, derecha, abajo, alto_caracter, gris.shape)
-    placa_enderezada, angulo, recta = enderezar_placa(img_rgb, caracteres, placa, alto_caracter)
 
     return {
         "nombre": ruta.stem,
@@ -226,7 +197,6 @@ def procesar(ruta):
         "gris": gris,
         "cadenas": cadenas,
         "validos": validos,
-        "elegibles": elegibles,
         "umbral": umbral,
         "binaria": binaria,
         "candidatos": cajas,
@@ -236,9 +206,6 @@ def procesar(ruta):
         "cadena_otsu": cadena_mas_larga(cajas_otsu),
         "alto_caracter": alto_caracter,
         "placa": placa,
-        "placa_enderezada": placa_enderezada,
-        "angulo": angulo,
-        "recta": recta,
     }
 
 
@@ -259,14 +226,6 @@ def dibujar_cajas(cajas, origen, color, estilo="-"):
         # matplotlib ubica el centro de cada píxel en coordenadas enteras, por eso el -0,5.
         esquina = (x - x0 - 0.5, y - y0 - 0.5)
         plt.gca().add_patch(Rectangle(esquina, ancho, alto, fill=False, edgecolor=color, linewidth=1.5, linestyle=estilo))
-
-
-def dibujar_recta_bases(resultado, origen):
-    """Dibuja la recta de las bases de los caracteres sobre el panel actual."""
-    pendiente, ordenada = resultado["recta"]
-    izquierda, _, derecha, _ = rectangulo(resultado["caracteres"])
-    xs = np.array([izquierda, derecha])
-    plt.plot(xs - origen[0], pendiente * xs + ordenada - origen[1], color="red", linewidth=1.5)
 
 
 def curva_de_umbrales(resultado):
@@ -325,7 +284,6 @@ print(f"Alto mediano de los caracteres: {alto_caracter:.0f} píxeles")
 print(f"Márgenes: {MARGEN_LADOS * alto_caracter:.1f} píxeles a cada lado, {MARGEN_ARRIBA * alto_caracter:.1f} arriba "
       f"y {MARGEN_ABAJO * alto_caracter:.1f} abajo")
 print(f"Placa (x, y, ancho, alto): {detalle['placa']}")
-print(f"Recta de las bases: pendiente {detalle['recta'][0]:.3f}, inclinación {detalle['angulo']:.1f}°")
 
 zona, origen = zona_alrededor(detalle["placa"], gris.shape)
 
@@ -353,9 +311,9 @@ plt.savefig(CARPETA_SALIDA / "02_detalle_candidatos.png", dpi=120, bbox_inches="
 plt.show()
 
 # Largo de la cadena según el umbral, y la binarización por debajo, en y por encima
-# de los umbrales elegibles.
-umbral_bajo = max(detalle["elegibles"][0] - SALTO_UMBRAL, UMBRALES[0])
-umbral_alto = min(detalle["elegibles"][-1] + SALTO_UMBRAL, UMBRALES[-1])
+# de los umbrales válidos.
+umbral_bajo = max(validos[0] - SALTO_UMBRAL, UMBRALES[0])
+umbral_alto = min(validos[-1] + SALTO_UMBRAL, UMBRALES[-1])
 plt.figure(figsize=(13, 8))
 plt.subplot(2, 1, 1)
 curva_de_umbrales(detalle)
@@ -371,19 +329,16 @@ plt.tight_layout()
 plt.savefig(CARPETA_SALIDA / "03_detalle_umbrales.png", dpi=120, bbox_inches="tight")
 plt.show()
 
-# Placa: rectángulo de los caracteres y márgenes, recta de las bases y placa enderezada.
+# Placa: rectángulo de los caracteres y márgenes, y la placa recortada con sus caracteres.
 x, y, ancho, alto = detalle["placa"]
-plt.figure(figsize=(14, 4))
-plt.subplot(131)
+plt.figure(figsize=(12, 4))
+plt.subplot(121)
 imshow(detalle["img"][zona], title="Caracteres (azul) y placa (rojo)", color_img=True)
 dibujar_cajas([(izquierda, arriba, derecha - izquierda, abajo - arriba)], origen, "deepskyblue", "--")
 dibujar_cajas([detalle["placa"]], origen, "red")
-plt.subplot(132)
-imshow(detalle["img"][y:y + alto, x:x + ancho], title="Recta de las bases (rojo)", color_img=True)
+plt.subplot(122)
+imshow(detalle["img"][y:y + alto, x:x + ancho], title="Placa recortada y caracteres (verde)", color_img=True)
 dibujar_cajas(caracteres, (x, y), "lime")
-dibujar_recta_bases(detalle, (x, y))
-plt.subplot(133)
-imshow(detalle["placa_enderezada"], title=f"Placa enderezada (rotada {detalle['angulo']:.1f}°)", color_img=True)
 plt.tight_layout()
 plt.savefig(CARPETA_SALIDA / "04_detalle_placa.png", dpi=120, bbox_inches="tight")
 plt.show()
@@ -404,7 +359,7 @@ for ruta in sorted(CARPETA_IMAGENES.glob("img*.png")):
     print(f"  Otsu: umbral {resultado['umbral_otsu']:.0f}, cadena de {len(resultado['cadena_otsu'])} ({texto_otsu})")
     print(f"  Caracteres: {len(resultado['caracteres'])}, alto mediano {resultado['alto_caracter']:.0f} px, "
           f"espacios (px): {separaciones(resultado['caracteres'])}")
-    print(f"  Placa (x, y, ancho, alto): {resultado['placa']}, inclinación {resultado['angulo']:.1f}°")
+    print(f"  Placa (x, y, ancho, alto): {resultado['placa']}")
 
 # Largo de la cadena según el umbral, en las doce imágenes.
 plt.figure(figsize=(16, 9))
@@ -438,7 +393,7 @@ plt.tight_layout()
 plt.savefig(CARPETA_SALIDA / "07_placas_detectadas.png", dpi=120, bbox_inches="tight")
 plt.show()
 
-# Caracteres segmentados en cada placa (ítem B), con la recta de las bases.
+# Caracteres segmentados en cada placa (ítem B).
 plt.figure(figsize=(14, 8))
 for i, resultado in enumerate(resultados, start=1):
     x, y, ancho, alto = resultado["placa"]
@@ -446,26 +401,14 @@ for i, resultado in enumerate(resultados, start=1):
     imshow(resultado["img"][y:y + alto, x:x + ancho], color_img=True,
            title=f"{resultado['nombre']}: {len(resultado['caracteres'])} caracteres")
     dibujar_cajas(resultado["caracteres"], (x, y), "lime")
-    dibujar_recta_bases(resultado, (x, y))
 plt.tight_layout()
 plt.savefig(CARPETA_SALIDA / "08_caracteres.png", dpi=120, bbox_inches="tight")
 plt.show()
 
-# Placas enderezadas.
-plt.figure(figsize=(14, 7))
-for i, resultado in enumerate(resultados, start=1):
-    plt.subplot(3, 4, i)
-    imshow(resultado["placa_enderezada"], color_img=True,
-           title=f"{resultado['nombre']}: rotada {resultado['angulo']:.1f}°")
-plt.tight_layout()
-plt.savefig(CARPETA_SALIDA / "09_placas_enderezadas.png", dpi=120, bbox_inches="tight")
-plt.show()
-
 # --- Resumen ------------------------------------------------------------------------
-print("\nImagen  Umbral  Caracteres  Inclinación  Placa (x, y, ancho, alto)")
+print("\nImagen  Umbral  Caracteres  Placa (x, y, ancho, alto)")
 for resultado in resultados:
-    print(f"{resultado['nombre']:6s}  {resultado['umbral']:6d}  {len(resultado['caracteres']):10d}"
-          f"  {resultado['angulo']:10.1f}°  {resultado['placa']}")
+    print(f"{resultado['nombre']:6s}  {resultado['umbral']:6d}  {len(resultado['caracteres']):10d}  {resultado['placa']}")
 completas = sum(1 for resultado in resultados if len(resultado["caracteres"]) == 6)
 con_otsu = sum(1 for resultado in resultados if es_patente(resultado["cadena_otsu"]))
 print(f"Placas con los 6 caracteres segmentados: {completas} de {len(resultados)}")

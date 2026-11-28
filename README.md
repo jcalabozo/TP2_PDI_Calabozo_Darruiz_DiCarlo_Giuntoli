@@ -42,7 +42,7 @@ python src/problema1_monedas_dados.py
 python src/problema2_patentes.py
 ```
 
-Los scripts leen `datos/` y generan `resultados/`. El primero muestra en pantalla, imprime y guarda cada etapa: el análisis del fondo, el intento con top-hat, los bordes, la máscara (con el detalle de una moneda en cada paso), la separación entre monedas y dados, el área de cada moneda, los puntos de cada dado y el resultado final. El segundo muestra primero el detalle de cada paso con `img01.png` (binarización, candidatos a carácter, elección del umbral, placa y placa enderezada) y después procesa las doce imágenes: imprime los resultados de cada una y muestra una figura por etapa con las doce (largo de la cadena según el umbral, candidatos, placas detectadas, caracteres y placas enderezadas). En los dos scripts, cada figura se muestra en una ventana y el script sigue al cerrarla.
+Los scripts leen `datos/` y generan `resultados/`. El primero muestra en pantalla, imprime y guarda cada etapa: el análisis del fondo, el intento con top-hat, los bordes, la máscara (con el detalle de una moneda en cada paso), la separación entre monedas y dados, el área de cada moneda, los puntos de cada dado y el resultado final. El segundo muestra primero el detalle de cada paso con `img01.png` (binarización, candidatos a carácter, elección del umbral y placa) y después procesa las doce imágenes: imprime los resultados de cada una y muestra una figura por etapa con las doce (largo de la cadena según el umbral, candidatos, placas detectadas y caracteres). En los dos scripts, cada figura se muestra en una ventana y el script sigue al cerrarla.
 
 ## Documentación
 

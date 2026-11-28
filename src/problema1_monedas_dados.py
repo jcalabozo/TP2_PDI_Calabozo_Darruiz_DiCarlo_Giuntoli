@@ -15,7 +15,6 @@ CARPETA_SALIDA = Path("resultados") / "problema1"
 SIGMA = 2  # desvío del suavizado gaussiano antes de Canny
 CANNY_BAJO = 20  # umbrales de histéresis de Canny
 CANNY_ALTO = 60
-LARGO_MINIMO = 50  # en píxeles; los tramos de borde más cortos son textura del tapete
 LADO_CIERRE = 35  # elemento estructural que cierra los cortes de los contornos
 LADO_APERTURA = 41  # elemento estructural que limpia la máscara
 
@@ -111,7 +110,7 @@ plt.show()
 # --- Intento con top-hat ----------------------------------------------------------
 # Unidad 6: la apertura con un elemento más grande que los objetos los borra y
 # deja una estimación del fondo; restarla deja un fondo uniforme (top-hat). El
-# elemento tiene que superar a la moneda más grande, de unos 360 píxeles de
+# elemento tiene que superar a la moneda más grande, de unos 366 píxeles de
 # diámetro. Por su tamaño, esta apertura tarda unos segundos.
 elemento_grande = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (401, 401))
 fondo_estimado = cv2.morphologyEx(gris, cv2.MORPH_OPEN, elemento_grande)
@@ -140,27 +139,14 @@ plt.show()
 suavizada = cv2.GaussianBlur(gris, (0, 0), SIGMA)
 bordes = cv2.Canny(suavizada, CANNY_BAJO, CANNY_ALTO)
 
-# Cada tramo de borde es una componente conectada. stats[i, cv2.CC_STAT_AREA]
-# es la cantidad de píxeles del tramo i, es decir, su largo.
-n_tramos, etiquetas, stats, _ = cv2.connectedComponentsWithStats(bordes, connectivity=8)
-tramos_largos = []
-for i in range(1, n_tramos):  # La etiqueta 0 es el fondo.
-    if stats[i, cv2.CC_STAT_AREA] >= LARGO_MINIMO:
-        tramos_largos.append(i)
-# np.isin marca los píxeles cuya etiqueta está en la lista de tramos largos.
-bordes_largos = np.isin(etiquetas, tramos_largos).astype(np.uint8) * 255
-print(f"\nCanny: {n_tramos - 1} tramos de borde, {len(tramos_largos)} de {LARGO_MINIMO} píxeles o más")
-
 # Se muestra la zona central, donde el tapete tiene más textura, porque a escala
 # de la imagen completa los bordes de un píxel no se ven.
 zona = (slice(500, 1500), slice(1700, 3000))
-plt.figure(figsize=(15, 4))
-plt.subplot(131)
+plt.figure(figsize=(12, 4))
+plt.subplot(121)
 imshow(gris[zona], title="Zona central (gris)")
-plt.subplot(132)
+plt.subplot(122)
 imshow(bordes[zona], title=f"Canny ({CANNY_BAJO}, {CANNY_ALTO})")
-plt.subplot(133)
-imshow(bordes_largos[zona], title=f"Tramos de {LARGO_MINIMO} píxeles o más")
 plt.tight_layout()
 plt.savefig(CARPETA_SALIDA / "03_bordes.png", dpi=150, bbox_inches="tight")
 plt.show()
@@ -170,8 +156,8 @@ elemento_cierre = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (LADO_CIERRE, LAD
 elemento_apertura = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (LADO_APERTURA, LADO_APERTURA))
 
 # Sin dilatar, el relleno no completa ninguna moneda: los contornos tienen cortes.
-rellena_sin_dilatar = imfillhole(bordes_largos)
-dilatada = cv2.dilate(bordes_largos, elemento_cierre)  # Cierra los cortes de los contornos.
+rellena_sin_dilatar = imfillhole(bordes)
+dilatada = cv2.dilate(bordes, elemento_cierre)  # Cierra los cortes de los contornos.
 rellena = imfillhole(dilatada)  # Rellena el interior de cada contorno cerrado.
 erosionada = cv2.erode(rellena, elemento_cierre)  # Devuelve a los objetos su tamaño.
 mascara = cv2.morphologyEx(erosionada, cv2.MORPH_OPEN, elemento_apertura)  # Limpia restos chicos.
@@ -197,7 +183,7 @@ plt.show()
 # Detalle de una moneda en cada paso, para ver qué hace cada operación.
 pasos = [
     (gris, "Gris"),
-    (bordes_largos, "Tramos largos de Canny"),
+    (bordes, "Bordes de Canny"),
     (rellena_sin_dilatar, "Relleno sin dilatar"),
     (dilatada, "Dilatación"),
     (rellena, "Dilatación y relleno"),

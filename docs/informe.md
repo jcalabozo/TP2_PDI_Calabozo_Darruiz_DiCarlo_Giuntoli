@@ -31,7 +31,7 @@ Un umbral único no sirve, porque el mismo nivel de gris es fondo de un lado de 
 
 Para estos casos, el apunte de la Unidad 6 propone obtener un fondo uniforme con la transformación top-hat: restarle a la imagen su apertura con un elemento estructural más grande que los objetos. La apertura es una erosión seguida de una dilatación. La erosión reemplaza cada píxel por el mínimo de los píxeles que cubre el elemento, así que borra los objetos claros en los que el elemento entra entero, y la dilatación devuelve su tamaño a lo que sobrevivió, que es el fondo. El apunte de la Unidad 3 usa la misma idea como umbral local.
 
-Se usó una elipse de 401×401 píxeles, más grande que la moneda más grande: su área, de 103 016 píxeles según la tabla de la sección 1.6, equivale a un círculo de unos 362 píxeles de diámetro. Después, el top-hat se umbraliza con Otsu y se rellenan los huecos:
+Se usó una elipse de 401×401 píxeles, más grande que la moneda más grande: su área, de 105 186 píxeles según la tabla de la sección 1.6, equivale a un círculo de unos 366 píxeles de diámetro. Después, el top-hat se umbraliza con Otsu y se rellenan los huecos:
 
 ```text
 Top-hat: umbral de Otsu 72, 5763 regiones
@@ -48,15 +48,9 @@ El problema no es solo el gradiente del fondo: hay monedas con un nivel de gris 
 
 Como en los ejemplos de la Unidad 3, primero se suaviza la imagen con un filtro gaussiano, de desvío 2, para que el ruido no genere bordes, y después se aplica Canny con `cv2.Canny(suavizada, 20, 60)`. Canny calcula el gradiente, se queda con los máximos locales en la dirección del gradiente y aplica dos umbrales (histéresis): un píxel con gradiente mayor a 60 es borde; uno entre 20 y 60 es borde solo si está conectado a un píxel de borde; y uno menor a 20 se descarta. Como responde a los cambios locales de intensidad y no al nivel absoluto, el gradiente lento del tapete no genera bordes.
 
-La textura del tapete, en cambio, sí genera muchos tramos cortos. Cada tramo de borde es una componente conectada de la imagen de Canny, y `cv2.connectedComponentsWithStats` da su cantidad de píxeles en `stats[i, cv2.CC_STAT_AREA]`, que para una línea de un píxel de ancho es su largo. Se conservan los tramos de 50 píxeles o más: el script arma la lista de sus etiquetas y `np.isin(etiquetas, tramos_largos)` marca los píxeles que pertenecen a alguno de ellos.
+La Figura 3 muestra el resultado en la zona central, donde el tapete tiene más textura. Además de los contornos de las monedas y los dados, Canny marca el relieve de las monedas y algunos tramos cortos sueltos de la textura del tapete. Esos tramos no se filtran acá: la apertura del paso siguiente elimina las regiones chicas que forman.
 
-```text
-Canny: 3586 tramos de borde, 936 de 50 píxeles o más
-```
-
-La Figura 3 muestra el efecto en la zona central, donde el tapete tiene más textura: los contornos de las monedas y los dados se mantienen y desaparecen los tramos sueltos del tapete. Si se dejaran, la dilatación del paso siguiente los engordaría y podrían unir monedas vecinas.
-
-![Zona central de la imagen, bordes de Canny y tramos de 50 píxeles o más.](../resultados/problema1/03_bordes.png)
+![Zona central de la imagen y bordes de Canny.](../resultados/problema1/03_bordes.png)
 
 ### Máscara de los objetos
 
@@ -70,19 +64,19 @@ Los contornos de Canny tienen cortes, así que no se pueden rellenar directament
 El script cuenta las regiones después de cada paso:
 
 ```text
-Regiones después de la dilatación: 26
-Regiones después del relleno: 23
-Regiones después de la erosión: 23
+Regiones después de la dilatación: 40
+Regiones después del relleno: 38
+Regiones después de la erosión: 41
 Regiones después de la apertura: 19
 ```
 
-El relleno baja de 26 a 23 regiones porque algunas quedaban dentro de una moneda, como los trazos del relieve engordados por la dilatación, y pasan a formar parte de ella (Figura 5, abajo a la izquierda). La apertura elimina las cuatro regiones chicas que quedan, y así queda una región por objeto: 19.
+Después de la dilatación, además de las monedas y los dados, quedan manchas chicas en el centro de la imagen: son los tramos sueltos de la textura del tapete, engordados (Figura 4, arriba a la izquierda). El relleno baja de 40 a 38 regiones porque algunas quedaban dentro de una moneda, como los trazos del relieve engordados por la dilatación, y pasan a formar parte de ella (Figura 5, abajo). La erosión sube a 41 porque, al achicar, algunas zonas angostas se cortan y una región queda dividida en varias. La apertura elimina todas las regiones en las que no entra la elipse de 41×41, que son las manchas del tapete, y además separa las monedas 6 y 12, que después de la erosión seguían unidas por un puente angosto (Figura 4, abajo). Así queda una región por objeto: 19.
 
 ![Dilatación, relleno de huecos, erosión y apertura sobre toda la imagen.](../resultados/problema1/04_mascara.png)
 
-![Detalle de la moneda 2 en cada paso: gris, tramos largos de Canny, relleno sin dilatar, dilatación, dilatación y relleno, y erosión y apertura.](../resultados/problema1/05_detalle_morfologia.png)
+![Detalle de la moneda 2 en cada paso: gris, bordes de Canny, relleno sin dilatar, dilatación, dilatación y relleno, y erosión y apertura.](../resultados/problema1/05_detalle_morfologia.png)
 
-Los umbrales de Canny y los tamaños de los elementos estructurales se eligieron probando sobre la imagen. Con umbrales más altos o un elemento de cierre más chico, algunos contornos quedan abiertos y el relleno no completa la moneda; con un elemento de cierre más grande, se unen monedas vecinas.
+Los umbrales de Canny y los tamaños de los elementos estructurales se eligieron probando sobre la imagen. Con umbrales más altos, algunos contornos quedan abiertos y el relleno no completa la moneda; con un elemento de cierre más grande, se unen monedas vecinas.
 
 ### Monedas y dados (ítem A)
 
@@ -104,28 +98,28 @@ Para cada objeto, `cv2.findContours` con `cv2.RETR_EXTERNAL` da su contorno exte
 ```text
 Objeto  Área (px)  Rho    Clase
      1      72020  0.778  dado
-     2     103016  0.876  moneda
-     3      59954  0.881  moneda
-     4      61522  0.868  moneda
-     5      87700  0.861  moneda
-     6      84432  0.875  moneda
+     2     104886  0.854  moneda
+     3      60758  0.880  moneda
+     4      63802  0.884  moneda
+     5      92150  0.863  moneda
+     6      86810  0.859  moneda
      7      58230  0.896  moneda
-     8      62638  0.720  dado
-     9     102796  0.866  moneda
-    10      60859  0.873  moneda
+     8      64282  0.715  dado
+     9     103962  0.877  moneda
+    10      63374  0.875  moneda
     11      86090  0.892  moneda
-    12      58726  0.850  moneda
-    13     101714  0.842  moneda
-    14      60166  0.886  moneda
-    15      61962  0.859  moneda
-    16      60479  0.885  moneda
-    17      58434  0.885  moneda
-    18      87098  0.832  moneda
-    19      87332  0.890  moneda
+    12      61622  0.855  moneda
+    13     105186  0.832  moneda
+    14      61210  0.888  moneda
+    15      64693  0.875  moneda
+    16      61456  0.879  moneda
+    17      59356  0.876  moneda
+    18      91287  0.849  moneda
+    19      87954  0.875  moneda
 Monedas: 17, dados: 2
 ```
 
-Los dados dan 0,778 y 0,720, cerca del valor del cuadrado (0,785). El dado 8 queda más abajo porque su máscara incluye parte de una cara lateral y su borde es más irregular (Figura 6). Las monedas dan entre 0,832 y 0,896, y ninguna llega a 1 por dos motivos: el contorno sigue el borde de los píxeles en escalones, así que `cv2.arcLength` mide un perímetro más largo que el de la circunferencia real, y el borde de la máscara tiene pequeñas irregularidades (Figura 5). Con el rango de 0,9 a 1,1 que se propuso en clase para los círculos, todas las monedas quedarían como no circulares. Por eso el umbral se eligió con los valores medidos: un objeto con $\rho < 0{,}8$ es un dado. Ese valor queda entre el dado de mayor $\rho$ y la moneda de menor $\rho$, y separa los 17 círculos de los 2 cuadrados.
+Los dados dan 0,778 y 0,715, cerca del valor del cuadrado (0,785). El dado 8 queda más abajo porque su máscara incluye parte de una cara lateral y su borde es más irregular (Figura 6). Las monedas dan entre 0,832 y 0,896, y ninguna llega a 1 por dos motivos: el contorno sigue el borde de los píxeles en escalones, así que `cv2.arcLength` mide un perímetro más largo que el de la circunferencia real, y el borde de la máscara tiene pequeñas irregularidades (Figura 5). Con el rango de 0,9 a 1,1 que se propuso en clase para los círculos, todas las monedas quedarían como no circulares. Por eso el umbral se eligió con los valores medidos: un objeto con $\rho < 0{,}8$ es un dado. Ese valor queda entre el dado de mayor $\rho$ y la moneda de menor $\rho$, y separa los 17 círculos de los 2 cuadrados.
 
 ![Monedas en azul y dados en rojo, con el número y el factor de forma de cada objeto.](../resultados/problema1/06_monedas_y_dados.png)
 
@@ -140,31 +134,31 @@ Las monedas de distinto valor tienen distinto tamaño, así que se clasifican po
 ```text
 Moneda  Área (px)  Área / anterior
      7      58230
-    17      58434  1.004
-    12      58726  1.005
-     3      59954  1.021
-    14      60166  1.004
-    16      60479  1.005
-    10      60859  1.006
-     4      61522  1.011
-    15      61962  1.007
-     6      84432  1.363
-    11      86090  1.020
-    18      87098  1.012
-    19      87332  1.003
-     5      87700  1.004
-    13     101714  1.160
-     9     102796  1.011
-     2     103016  1.002
+    17      59356  1.019
+     3      60758  1.024
+    14      61210  1.007
+    16      61456  1.004
+    12      61622  1.003
+    10      63374  1.028
+     4      63802  1.007
+    15      64693  1.014
+    11      86090  1.331
+     6      86810  1.008
+    19      87954  1.013
+    18      91287  1.038
+     5      92150  1.009
+     9     103962  1.128
+     2     104886  1.009
+    13     105186  1.003
 ```
 
-Entre monedas consecutivas el área crece como mucho un 2,1 %, salvo en dos saltos: 36,3 % y 16,0 %. El criterio del 10 % queda entre los dos casos y arma tres grupos (Figura 8). El nombre de cada grupo sale de lo que se lee en sus monedas: «10 CENTAVOS» en las monedas 3, 12 y 15, «UN PESO» en las bimetálicas (por ejemplo, la 11) y un «50», gastado, en la moneda 2.
+Entre monedas consecutivas el área crece como mucho un 3,8 %, salvo en dos saltos: 33,1 % y 12,8 %. El criterio del 10 % queda entre los dos casos y arma tres grupos (Figura 8). El nombre de cada grupo sale de lo que se lee en sus monedas: «10 CENTAVOS» en las monedas 3, 12 y 15, «UN PESO» en las bimetálicas (por ejemplo, la 11) y un «50», gastado, en la moneda 2.
 
 ```text
 Conteo de monedas:
-  10 centavos: 9 (áreas de 58230 a 61962 px)
-  1 peso: 5 (áreas de 84432 a 87700 px)
-  50 centavos: 3 (áreas de 101714 a 103016 px)
+  10 centavos: 9 (áreas de 58230 a 64693 px)
+  1 peso: 5 (áreas de 86090 a 92150 px)
+  50 centavos: 3 (áreas de 103962 a 105186 px)
 ```
 
 ![Área de cada moneda, ordenadas de menor a mayor y coloreadas por tipo.](../resultados/problema1/08_areas_monedas.png)
@@ -183,13 +177,13 @@ Dado 1: umbral de Otsu 125, 20 huecos
   Los 10 huecos más grandes, en % del área del dado:
   3.14, 3.10, 3.07, 3.07, 3.04, 1.26, 1.20, 1.16, 0.01, 0.01
   Valor: 5
-Dado 8: umbral de Otsu 126, 4 huecos
+Dado 8: umbral de Otsu 127, 3 huecos
   Los 10 huecos más grandes, en % del área del dado:
-  3.88, 3.67, 3.61, 0.00
+  3.79, 3.59, 3.52
   Valor: 3
 ```
 
-No todos los huecos son puntos de la cara superior. Los de la cara superior ocupan entre 3,04 % y 3,88 % del área del dado. Los de la cara lateral del dado 1 ocupan entre 1,16 % y 1,26 %: se ven de costado, achatados, y por eso ocupan menos de la mitad. En el dado 8, las caras laterales quedan oscuras en la binarización, así que sus puntos no forman huecos. El resto de los huecos, como mucho de 0,01 %, son reflejos y ruido de la binarización. Por eso se cuentan como puntos los huecos que ocupan más del 2 % del área del dado: el dado 1 vale 5 y el dado 8 vale 3 (Figura 9).
+No todos los huecos son puntos de la cara superior. Los de la cara superior ocupan entre 3,04 % y 3,79 % del área del dado. Los de la cara lateral del dado 1 ocupan entre 1,16 % y 1,26 %: se ven de costado, achatados, y por eso ocupan menos de la mitad. En el dado 8, las caras laterales quedan oscuras en la binarización, así que sus puntos no forman huecos. El resto de los huecos, como mucho de 0,01 %, son reflejos y ruido de la binarización. Por eso se cuentan como puntos los huecos que ocupan más del 2 % del área del dado: el dado 1 vale 5 y el dado 8 vale 3 (Figura 9).
 
 ![Recorte de cada dado, cara blanca umbralizada con Otsu, y huecos: en verde los puntos contados, en rojo el resto.](../resultados/problema1/09_dados.png)
 
@@ -205,7 +199,7 @@ La Figura 10 resume los tres ítems: 9 monedas de 10 centavos, 5 de 1 peso, 3 de
 
 Las principales dificultades fueron tres. La primera, el fondo: su gradiente impide umbralar la imagen directamente, y el top-hat no lo resuelve en esta imagen porque las monedas están cerca entre sí y algunas son más oscuras que el tapete. La segunda, los contornos de Canny, que tienen cortes y hay que cerrarlos sin unir monedas vecinas. La tercera, los puntos de las caras laterales de los dados, que también son huecos y se distinguen por su área.
 
-La segmentación por bordes resuelve el problema del fondo, porque los bordes no dependen del nivel de gris absoluto, y la morfología los convierte en una máscara con un objeto por moneda o dado. Con esa máscara, el factor de forma separa monedas de dados, y el área separa los tres tipos de moneda con saltos de al menos 16 %, contra un 2,1 % como máximo dentro de cada tipo. En los dados, el área de cada hueco distingue los puntos de la cara superior de los de las caras laterales.
+La segmentación por bordes resuelve el problema del fondo, porque los bordes no dependen del nivel de gris absoluto, y la morfología los convierte en una máscara con un objeto por moneda o dado. Con esa máscara, el factor de forma separa monedas de dados, y el área separa los tres tipos de moneda con saltos de al menos 12,8 %, contra un 3,8 % como máximo dentro de cada tipo. En los dados, el área de cada hueco distingue los puntos de la cara superior de los de las caras laterales.
 
 Los umbrales de Canny y los elementos estructurales se ajustaron para esta imagen. Con otra escala o iluminación habría que revisarlos, aunque los criterios de clasificación (factor de forma, saltos de área y área relativa de los puntos) son proporciones y no dependen del tamaño de la imagen.
 
@@ -220,7 +214,7 @@ Las doce imágenes `img01.png` a `img12.png`, de 640×360 píxeles, muestran la 
 
 La solución está en `src/problema2_patentes.py`. Como propuso la cátedra al presentar el TP, primero busca los caracteres y después, a partir de ellos, la placa. El script primero muestra el detalle de cada paso con la imagen `img01.png` y después procesa las doce imágenes en un ciclo, con una figura por etapa. Muestra cada figura en pantalla y la guarda en `resultados/problema2/`.
 
-El script se organiza en una función por paso. `binarizar` umbraliza la imagen en grises; `candidatos` busca las componentes con forma de carácter; `cadena_mas_larga` busca entre ellas la secuencia más larga de caracteres alineados; `separaciones` y `es_patente` verifican que la secuencia tenga dos grupos de tres; y `elegir_umbral` prueba todos los umbrales y elige uno. Con los caracteres, `rectangulo` y `agrandar` arman la caja de la placa, y `enderezar_placa` la rota para dejarla horizontal. `procesar` aplica todos esos pasos a una imagen. El resto de las funciones (`imshow`, de la Unidad 3, `zona_alrededor`, `dibujar_cajas`, `dibujar_recta_bases` y `curva_de_umbrales`) solo arman las figuras.
+El script se organiza en una función por paso. `binarizar` umbraliza la imagen en grises; `candidatos` busca las componentes con forma de carácter; `cadena_mas_larga` busca entre ellas la secuencia más larga de caracteres alineados; `separaciones` y `es_patente` verifican que la secuencia tenga dos grupos de tres; y `elegir_umbral` prueba todos los umbrales y elige uno. Con los caracteres, `rectangulo` y `agrandar` arman la caja de la placa. `procesar` aplica todos esos pasos a una imagen. El resto de las funciones (`imshow`, de la Unidad 3, `zona_alrededor`, `dibujar_cajas` y `curva_de_umbrales`) solo arman las figuras.
 
 ### Lo que se sabe de una patente
 
@@ -236,7 +230,7 @@ Para un umbral dado, `binarizar` pasa a blanco los píxeles de la imagen en gris
 
 `candidatos` busca las componentes con `cv2.connectedComponentsWithStats` (Unidad 3), que devuelve una fila por componente con su posición (x, y), su ancho, su alto y su área en píxeles. La fila 0 es el fondo y se saltea. Una componente es candidata a carácter si cumple tres filtros, que se aplican en este orden:
 
-1. Alto entre 8 y 40 píxeles. Es un rango amplio alrededor de lo que miden los caracteres en estas imágenes: según la salida de la sección 2.9, su alto mediano va de 11 a 20 píxeles.
+1. Alto entre 8 y 40 píxeles. Es un rango amplio alrededor de lo que miden los caracteres en estas imágenes: según la salida de la sección 2.8, su alto mediano va de 11 a 20 píxeles.
 2. Relación alto/ancho entre 1,5 y 3, la de la pista.
 3. Área de 15 píxeles o más, para descartar manchas sueltas.
 
@@ -274,7 +268,7 @@ Seis candidatos son los caracteres de la patente. Los otros cuatro son manchas e
 
 1. Alto parecido: su alto difiere del alto del primero de la cadena en menos del 30 %.
 2. Alineado: su centro vertical está a menos de 0,4 altos del centro del anterior.
-3. Cerca: empieza después de la mitad del anterior, y el espacio entre los dos es de 1,5 altos como mucho.
+3. Cerca: empieza después de que termina el anterior, y el espacio entre los dos es de 1,5 altos como mucho.
 
 De todas las cadenas, se queda con la más larga. En la imagen 1, la cadena empieza en el candidato de x = 340, y con su alto quedan definidas las tolerancias:
 
@@ -303,7 +297,7 @@ Por último, `es_patente` verifica la pista de los dos grupos: la cadena tiene q
 
 ### Elección del umbral
 
-Un único umbral no alcanza. Con el de Otsu (Unidad 3), la cadena es una patente válida solo en 6 de las 12 imágenes (sección 2.9). En la imagen 1, Otsu da 114 y la cadena más larga tiene 4 caracteres:
+Un único umbral no alcanza. Con el de Otsu (Unidad 3), la cadena es una patente válida solo en 6 de las 12 imágenes (sección 2.8). En la imagen 1, Otsu da 114 y la cadena más larga tiene 4 caracteres:
 
 ```text
 Umbrales que dan una patente válida: 8, de 145 a 180
@@ -331,21 +325,9 @@ Márgenes: 6.0 píxeles a cada lado, 12.0 arriba y 7.5 abajo
 Placa (x, y, ancho, alto): (334, 133, 75, 42)
 ```
 
-El rectángulo de los caracteres va de x = 340 a 403 y de y = 145 a 168. Con los márgenes, la placa va de x = 334 a 409 y de y = 133 a 175: 75 por 42 píxeles. La caja no se rota para seguir la inclinación de la placa: al presentar el TP, la cátedra aclaró que no hace falta. La Figura 14, a la izquierda, muestra el rectángulo de los caracteres y la placa.
+El rectángulo de los caracteres va de x = 340 a 403 y de y = 145 a 168. Con los márgenes, la placa va de x = 334 a 409 y de y = 133 a 175: 75 por 42 píxeles. La caja no se rota para seguir la inclinación de la placa: al presentar el TP, la cátedra aclaró que no hace falta. La Figura 14 muestra, a la izquierda, el rectángulo de los caracteres y la placa, y a la derecha, la placa recortada con las cajas de sus seis caracteres.
 
-### Placa enderezada
-
-Además, el script muestra cada placa enderezada. `enderezar_placa` estima la inclinación con la recta que mejor ajusta las bases de los caracteres: toma, para cada uno, el centro horizontal y la fila de su borde inferior, y ajusta una recta con `np.polyfit` (cuadrados mínimos). La pendiente de la recta es la tangente del ángulo:
-
-```text
-Recta de las bases: pendiente -0.139, inclinación -7.9°
-```
-
-En las imágenes, la fila crece hacia abajo, así que una pendiente negativa es una placa que sube hacia la derecha. Después, la imagen se rota ese ángulo alrededor del centro de la placa con `cv2.getRotationMatrix2D` y `cv2.warpAffine`, como en los ejemplos de transformaciones geométricas de la Unidad 4. Para OpenCV, un ángulo negativo es una rotación en sentido horario, que deja la placa horizontal. Por último, las esquinas de los caracteres se llevan a la imagen rotada con `cv2.transform` y la misma matriz, y la placa se recorta alrededor de ellas con los mismos márgenes que antes (Figura 14).
-
-![Imagen 1: rectángulo de los caracteres (azul) y placa (rojo), recta de las bases de los caracteres y placa enderezada.](../resultados/problema2/04_detalle_placa.png)
-
-Enderezar la placa no cambia la detección, porque se hace después de encontrar los caracteres. La cadena, por su parte, ya admite placas inclinadas: en la sección siguiente, la imagen 4, la más inclinada, sale completa.
+![Imagen 1: rectángulo de los caracteres (azul) y placa (rojo), y placa recortada con sus caracteres (verde).](../resultados/problema2/04_detalle_placa.png)
 
 ### Las doce imágenes
 
@@ -355,25 +337,25 @@ El script aplica los mismos pasos a las doce imágenes con la función `procesar
 img01: 8 umbrales válidos, de 145 a 180; umbral elegido 165
   Otsu: umbral 114, cadena de 4 (no válida)
   Caracteres: 6, alto mediano 15 px, espacios (px): [2, 2, 12, 2, 2]
-  Placa (x, y, ancho, alto): (334, 133, 75, 42), inclinación -7.9°
+  Placa (x, y, ancho, alto): (334, 133, 75, 42)
 ```
 
 La tabla siguiente junta esas salidas para las doce imágenes. El alto mediano de los caracteres, que no está en la tabla, va de 11 píxeles en la imagen 12 a 20 en la imagen 6.
 
-| Imagen | Umbrales válidos | Umbral elegido | Otsu (caracteres en la cadena) | Espacio entre grupos (px) | Inclinación |
-|:--|:--|--:|:--|--:|--:|
-| img01 | 8, de 145 a 180 | 165 | 114 (4) | 12 | −7,9° |
-| img02 | 7, de 90 a 120 | 105 | 116 (6) | 9 | −9,7° |
-| img03 | ninguno | 120 | 124 (5) | no aplica | −12,2° |
-| img04 | 15, de 125 a 195 | 160 | 115 (2) | 10 | −14,1° |
-| img05 | 17, de 110 a 190 | 150 | 118 (6) | 13 | −10,5° |
-| img06 | 12, de 55 a 120 | 95 | 102 (6) | 13 | −7,9° |
-| img07 | 10, de 75 a 120 | 100 | 107 (6) | 10 | 0,0° |
-| img08 | 13, de 130 a 190 | 160 | 119 (2) | 10 | −8,3° |
-| img09 | 9, de 80 a 120 | 100 | 134 (4) | 13 | −0,2° |
-| img10 | 6, de 115 a 140 | 130 | 122 (6) | 12 | −3,6° |
-| img11 | 4, de 135 a 150 | 145 | 112 (1) | 10 | −9,9° |
-| img12 | 7, de 80 a 110 | 95 | 92 (6) | 8 | −5,3° |
+| Imagen | Umbrales válidos | Umbral elegido | Otsu (caracteres en la cadena) | Espacio entre grupos (px) |
+|:--|:--|--:|:--|--:|
+| img01 | 8, de 145 a 180 | 165 | 114 (4) | 12 |
+| img02 | 7, de 90 a 120 | 105 | 116 (6) | 9 |
+| img03 | ninguno | 120 | 124 (5) | no aplica |
+| img04 | 15, de 125 a 195 | 160 | 115 (2) | 10 |
+| img05 | 17, de 110 a 190 | 150 | 118 (6) | 13 |
+| img06 | 12, de 55 a 120 | 95 | 102 (6) | 13 |
+| img07 | 10, de 75 a 120 | 100 | 107 (6) | 10 |
+| img08 | 13, de 130 a 190 | 160 | 119 (2) | 10 |
+| img09 | 9, de 80 a 120 | 100 | 134 (4) | 13 |
+| img10 | 6, de 115 a 140 | 130 | 122 (6) | 12 |
+| img11 | 4, de 135 a 150 | 145 | 112 (1) | 10 |
+| img12 | 7, de 80 a 110 | 95 | 92 (6) | 8 |
 
 Al final, el script imprime el resumen:
 
@@ -386,15 +368,13 @@ El rango de umbrales válidos cambia mucho de una imagen a otra, porque cada fot
 
 ![Largo de la cadena según el umbral en las doce imágenes. En verde, los umbrales con una patente válida; en rojo, el elegido; en línea discontinua, el de Otsu.](../resultados/problema2/05_largo_segun_umbral.png)
 
-La Figura 16 muestra, con el umbral elegido, los candidatos y la cadena en la zona de cada patente; la Figura 17, la placa detectada en cada imagen (ítem A); la Figura 18, los caracteres segmentados en cada placa (ítem B), con la recta de sus bases; y la Figura 19, las placas enderezadas.
+La Figura 16 muestra, con el umbral elegido, los candidatos y la cadena en la zona de cada patente; la Figura 17, la placa detectada en cada imagen (ítem A); y la Figura 18, los caracteres segmentados en cada placa (ítem B).
 
 ![Zona de la patente binarizada con el umbral elegido: candidatos (amarillo) y cadena (verde).](../resultados/problema2/06_candidatos_y_cadena.png)
 
 ![Placa detectada en cada imagen.](../resultados/problema2/07_placas_detectadas.png)
 
-![Caracteres segmentados en cada placa (verde) y recta de sus bases (rojo).](../resultados/problema2/08_caracteres.png)
-
-![Las doce placas enderezadas, con el ángulo que se rotó cada una.](../resultados/problema2/09_placas_enderezadas.png)
+![Caracteres segmentados en cada placa (verde).](../resultados/problema2/08_caracteres.png)
 
 ### La imagen 3
 
