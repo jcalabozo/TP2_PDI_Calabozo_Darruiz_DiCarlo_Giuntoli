@@ -24,7 +24,6 @@ ALTO_MIN = 8  # en píxeles
 ALTO_MAX = 40
 RELACION_MIN = 1.5  # alto / ancho, según la pista de la cátedra
 RELACION_MAX = 3.0
-AREA_MIN = 15  # en píxeles
 
 # Cadena de caracteres, en fracciones del alto del primer carácter.
 TOLERANCIA_ALTO = 0.3  # diferencia de alto permitida
@@ -43,7 +42,11 @@ SALTO_UMBRAL = 20
 # --- Función de la cátedra para mostrar imágenes --------------------------------------
 
 def imshow(img, new_fig=False, title=None, color_img=False, blocking=False, colorbar=False, ticks=False):
-    """Muestra una imagen con matplotlib (función imshow de la Unidad 3, con los cambios del TP1)."""
+    """Muestra una imagen con matplotlib (función imshow de la Unidad 3, con los mismos cambios que en el problema 1).
+
+    Además, usa interpolación al vecino más cercano, para que los recortes chicos
+    de las placas se vean con sus píxeles y no borrosos.
+    """
     if new_fig:
         plt.figure()
     if color_img:
@@ -64,7 +67,7 @@ def imshow(img, new_fig=False, title=None, color_img=False, blocking=False, colo
 
 # --- Funciones de procesamiento -------------------------------------------------------
 
-def binarizar(gris, umbral):
+def umbralar(gris, umbral):
     """Imagen binaria con blanco donde el gris supera el umbral."""
     _, binaria = cv2.threshold(gris, umbral, 255, cv2.THRESH_BINARY)
     return binaria
@@ -76,19 +79,16 @@ def candidatos(binaria):
     También devuelve cuántas componentes pasan cada filtro, para mostrarlo.
     """
     n, _, stats, _ = cv2.connectedComponentsWithStats(binaria)
-    conteo = {"componentes": n - 1, "alto": 0, "relacion": 0, "area": 0}
+    conteo = {"componentes": n - 1, "alto": 0, "relacion": 0}
     cajas = []
-    # La fila 0 de stats es el fondo; cada fila es [x, y, ancho, alto, área].
-    for x, y, ancho, alto, area in stats[1:n]:
+    # La fila 0 de stats es el fondo; cada fila es [x, y, ancho, alto, área] (el área no se usa).
+    for x, y, ancho, alto, _ in stats[1:n]:
         if not ALTO_MIN <= alto <= ALTO_MAX:
             continue
         conteo["alto"] += 1
         if not RELACION_MIN <= alto / ancho <= RELACION_MAX:
             continue
         conteo["relacion"] += 1
-        if area < AREA_MIN:
-            continue
-        conteo["area"] += 1
         cajas.append((int(x), int(y), int(ancho), int(alto)))
     # Ordenar tuplas las ordena por su primer valor: la x, de izquierda a derecha.
     return sorted(cajas), conteo
@@ -148,7 +148,7 @@ def elegir_umbral(gris):
     """
     cadenas = {}
     for umbral in UMBRALES:
-        cajas, _ = candidatos(binarizar(gris, umbral))
+        cajas, _ = candidatos(umbralar(gris, umbral))
         cadenas[umbral] = cadena_mas_larga(cajas)
     validos = [umbral for umbral in UMBRALES if es_patente(cadenas[umbral])]
     if validos:
@@ -189,7 +189,7 @@ def procesar(ruta):
 
     umbral, cadenas, validos = elegir_umbral(gris)
     caracteres = cadenas[umbral]
-    binaria = binarizar(gris, umbral)
+    binaria = umbralar(gris, umbral)
     cajas, conteo = candidatos(binaria)
 
     # Para comparar: lo que se obtiene con un único umbral, el de Otsu.
@@ -230,13 +230,13 @@ def zona_alrededor(placa, forma):
     return (slice(y0, y1), slice(x0, x1)), (x0, y0)
 
 
-def dibujar_cajas(cajas, origen, color, estilo="-"):
+def dibujar_cajas(cajas, origen, color, estilo="-", grosor=1.5):
     """Dibuja cajas sobre el panel actual, que muestra un recorte que empieza en origen."""
     x0, y0 = origen
     for x, y, ancho, alto in cajas:
         # matplotlib ubica el centro de cada píxel en coordenadas enteras, por eso el -0,5.
         esquina = (x - x0 - 0.5, y - y0 - 0.5)
-        plt.gca().add_patch(Rectangle(esquina, ancho, alto, fill=False, edgecolor=color, linewidth=1.5, linestyle=estilo))
+        plt.gca().add_patch(Rectangle(esquina, ancho, alto, fill=False, edgecolor=color, linewidth=grosor, linestyle=estilo))
 
 
 def curva_de_umbrales(resultado):
@@ -252,7 +252,7 @@ def curva_de_umbrales(resultado):
 
 # ======================================================================================
 # 2. PASOS INTERMEDIOS CON img01
-# Muestra cada paso con img01: binarización, candidatos, elección del umbral y placa.
+# Muestra cada paso con img01: umbralado, candidatos, elección del umbral y placa.
 # ======================================================================================
 
 CARPETA_SALIDA.mkdir(parents=True, exist_ok=True)
@@ -266,10 +266,9 @@ gris = detalle["gris"]
 print(f"=== Detalle de {IMAGEN_DETALLE} ===")
 print(f"Tamaño: {gris.shape[1]} x {gris.shape[0]} píxeles")
 print(f"\nUmbral elegido: {umbral}")
-print(f"Componentes de la imagen binarizada: {conteo['componentes']}")
+print(f"Componentes de la imagen umbralada: {conteo['componentes']}")
 print(f"  con alto entre {ALTO_MIN} y {ALTO_MAX} píxeles: {conteo['alto']}")
-print(f"  y además con alto/ancho entre {RELACION_MIN} y {RELACION_MAX}: {conteo['relacion']}")
-print(f"  y además con área de {AREA_MIN} píxeles o más: {conteo['area']} candidatos")
+print(f"  y además con alto/ancho entre {RELACION_MIN} y {RELACION_MAX}: {conteo['relacion']} candidatos")
 
 print("\nCandidatos:")
 print("   x    y  ancho  alto  alto/ancho  en la cadena")
@@ -302,20 +301,20 @@ print(f"Placa (x, y, ancho, alto): {detalle['placa']}")
 
 zona, origen = zona_alrededor(detalle["placa"], gris.shape)
 
-# Binarización con el umbral elegido.
+# Umbralado con el umbral elegido.
 plt.figure(figsize=(14, 4.5))
 plt.subplot(121)
 imshow(gris, title=f"{IMAGEN_DETALLE} en grises")
 plt.subplot(122)
-imshow(detalle["binaria"], title=f"Binarizada con umbral {umbral}: {conteo['componentes']} componentes")
+imshow(detalle["binaria"], title=f"Umbralada con {umbral}: {conteo['componentes']} componentes")
 plt.tight_layout()
-plt.savefig(CARPETA_SALIDA / "01_detalle_binarizacion.png", dpi=120, bbox_inches="tight")
+plt.savefig(CARPETA_SALIDA / "01_detalle_umbralado.png", dpi=120, bbox_inches="tight")
 plt.show()
 
 # Candidatos y cadena.
 plt.figure(figsize=(14, 4.5))
 plt.subplot(121)
-imshow(detalle["img"], title=f"Candidatos a carácter: {conteo['area']}", color_img=True)
+imshow(detalle["img"], title=f"Candidatos a carácter: {conteo['relacion']}", color_img=True)
 dibujar_cajas(detalle["candidatos"], (0, 0), "gold")
 plt.subplot(122)
 imshow(detalle["binaria"][zona], title="Zona de la patente: candidatos (amarillo) y cadena (verde)")
@@ -325,7 +324,7 @@ plt.tight_layout()
 plt.savefig(CARPETA_SALIDA / "02_detalle_candidatos.png", dpi=120, bbox_inches="tight")
 plt.show()
 
-# Largo de la cadena según el umbral, y la binarización por debajo, en y por encima
+# Largo de la cadena según el umbral, y la imagen umbralada por debajo, en y por encima
 # de los umbrales válidos.
 umbral_bajo = max(validos[0] - SALTO_UMBRAL, UMBRALES[0])
 umbral_alto = min(validos[-1] + SALTO_UMBRAL, UMBRALES[-1])
@@ -338,7 +337,7 @@ plt.legend(fontsize=9)
 plt.title("Largo de la cadena según el umbral")
 for i, valor in enumerate([umbral_bajo, umbral, umbral_alto]):
     plt.subplot(2, 3, 4 + i)
-    imshow(binarizar(gris, valor)[zona], title=f"Umbral {valor}: cadena de {len(detalle['cadenas'][valor])}")
+    imshow(umbralar(gris, valor)[zona], title=f"Umbral {valor}: cadena de {len(detalle['cadenas'][valor])}")
     dibujar_cajas(detalle["cadenas"][valor], origen, "lime")
 plt.tight_layout()
 plt.savefig(CARPETA_SALIDA / "03_detalle_umbrales.png", dpi=120, bbox_inches="tight")
@@ -408,7 +407,7 @@ plt.figure(figsize=(16, 9))
 for i, resultado in enumerate(resultados, start=1):
     plt.subplot(3, 4, i)
     imshow(resultado["img"], title=resultado["nombre"], color_img=True)
-    dibujar_cajas([resultado["placa"]], (0, 0), "red")
+    dibujar_cajas([resultado["placa"]], (0, 0), "red", grosor=3)  # Más gruesa: la imagen se ve chica.
 plt.tight_layout()
 plt.savefig(CARPETA_SALIDA / "07_placas_detectadas.png", dpi=120, bbox_inches="tight")
 plt.show()

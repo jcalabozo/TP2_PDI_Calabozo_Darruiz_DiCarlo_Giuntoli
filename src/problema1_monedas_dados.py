@@ -43,8 +43,8 @@ def imshow(img, new_fig=False, title=None, color_img=False, blocking=False, colo
     """Muestra una imagen con matplotlib (función imshow de la Unidad 3).
 
     Tiene los mismos cambios que en el TP1: por defecto dibuja en la figura
-    actual, porque las figuras tienen varios paneles, y las imágenes de 8 bits
-    se muestran con el rango completo, de 0 a 255.
+    actual y sin barra de color, porque las figuras tienen varios paneles, y las
+    imágenes de 8 bits se muestran con el rango completo, de 0 a 255.
     """
     if new_fig:
         plt.figure()
@@ -118,8 +118,8 @@ plt.savefig(CARPETA_SALIDA / "01_fondo_y_otsu.png", dpi=150, bbox_inches="tight"
 plt.show()
 
 # --- Intento con top-hat --------------------------------------------------------------
-# Unidad 6: la apertura con un elemento más grande que los objetos los borra y
-# deja una estimación del fondo; restarla deja un fondo uniforme (top-hat). El
+# La apertura con un elemento más grande que los objetos los borra y deja una
+# estimación del fondo; restarla deja un fondo uniforme (top-hat). El
 # elemento tiene que superar a la moneda más grande, de unos 366 píxeles de
 # diámetro. Por su tamaño, esta apertura tarda unos segundos.
 elemento_grande = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (401, 401))
@@ -151,7 +151,7 @@ plt.show()
 # ======================================================================================
 
 # --- Bordes ---------------------------------------------------------------------------
-# Como en los ejemplos de la Unidad 3, se suaviza antes de aplicar Canny.
+# Se suaviza antes de aplicar Canny, para que el ruido no genere bordes.
 suavizada = cv2.GaussianBlur(gris, (0, 0), SIGMA)
 bordes = cv2.Canny(suavizada, CANNY_BAJO, CANNY_ALTO)
 
@@ -213,6 +213,32 @@ plt.tight_layout()
 plt.savefig(CARPETA_SALIDA / "05_detalle_morfologia.png", dpi=150, bbox_inches="tight")
 plt.show()
 
+# --- Otros parámetros -----------------------------------------------------------------
+# La misma secuencia con umbrales de Canny más bajos y más altos, y con un elemento de
+# cierre más grande, para ver qué pasa al apartarse de los valores elegidos.
+variantes = [
+    (CANNY_BAJO, CANNY_ALTO, LADO_CIERRE),
+    (10, 30, LADO_CIERRE),
+    (40, 120, LADO_CIERRE),
+    (CANNY_BAJO, CANNY_ALTO, 45),
+]
+print()
+plt.figure(figsize=(12, 8))
+for i, (umbral_bajo, umbral_alto, lado) in enumerate(variantes, start=1):
+    elemento = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (lado, lado))
+    variante = cv2.Canny(suavizada, umbral_bajo, umbral_alto)
+    variante = cv2.dilate(variante, elemento)
+    variante = imfillhole(variante)
+    variante = cv2.erode(variante, elemento)
+    variante = cv2.morphologyEx(variante, cv2.MORPH_OPEN, elemento_apertura)
+    texto = f"Canny ({umbral_bajo}, {umbral_alto}) y cierre {lado}x{lado}: {contar_regiones(variante)} regiones"
+    print(texto)
+    plt.subplot(2, 2, i)
+    imshow(variante, title=texto)
+plt.tight_layout()
+plt.savefig(CARPETA_SALIDA / "06_otros_parametros.png", dpi=150, bbox_inches="tight")
+plt.show()
+
 # --- A. Monedas y dados ---------------------------------------------------------------
 # Factor de forma de la pista de la cátedra, multiplicado por 4 pi para que un
 # círculo dé 1. Valores ideales, con radio 1 y lado 1:
@@ -220,6 +246,16 @@ area_circulo, perimetro_circulo = np.pi, 2 * np.pi
 area_cuadrado, perimetro_cuadrado = 1, 4
 print(f"\nFactor de forma de un círculo: {4 * np.pi * area_circulo / perimetro_circulo**2:.3f}")
 print(f"Factor de forma de un cuadrado: {4 * np.pi * area_cuadrado / perimetro_cuadrado**2:.3f}")
+
+# El mismo cálculo sobre un círculo dibujado en píxeles, de un tamaño parecido al de
+# las monedas, para ver cuánto da un círculo perfecto con un contorno en escalones.
+circulo_pixeles = np.zeros((400, 400), np.uint8)
+cv2.circle(circulo_pixeles, (200, 200), 150, 255, -1)
+contorno_circulo, _ = cv2.findContours(circulo_pixeles, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+area_circulo_pixeles = cv2.contourArea(contorno_circulo[0])
+perimetro_circulo_pixeles = cv2.arcLength(contorno_circulo[0], True)
+rho_circulo_pixeles = 4 * np.pi * area_circulo_pixeles / perimetro_circulo_pixeles**2
+print(f"Factor de forma de un círculo de radio 150 dibujado en píxeles: {rho_circulo_pixeles:.3f}")
 
 contornos, _ = cv2.findContours(mascara, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
 objetos = []
@@ -261,7 +297,7 @@ for objeto in objetos:
 
 plt.figure(figsize=(12, 8))
 imshow(img_clases, title="Monedas (azul) y dados (rojo), con su número y factor de forma", color_img=True)
-plt.savefig(CARPETA_SALIDA / "06_monedas_y_dados.png", dpi=150, bbox_inches="tight")
+plt.savefig(CARPETA_SALIDA / "07_monedas_y_dados.png", dpi=150, bbox_inches="tight")
 plt.show()
 
 # Área y factor de forma de cada objeto en un mismo gráfico.
@@ -276,7 +312,7 @@ plt.xlabel("Factor de forma (rho)")
 plt.ylabel("Área (píxeles)")
 plt.legend()
 plt.title("Área y factor de forma de cada objeto")
-plt.savefig(CARPETA_SALIDA / "07_area_y_factor_de_forma.png", dpi=150, bbox_inches="tight")
+plt.savefig(CARPETA_SALIDA / "08_area_y_factor_de_forma.png", dpi=150, bbox_inches="tight")
 plt.show()
 
 # --- B. Tipos de moneda ---------------------------------------------------------------
@@ -309,7 +345,7 @@ plt.xlabel("Número de moneda (ordenadas por área)")
 plt.ylabel("Área (píxeles)")
 plt.legend()
 plt.title("Área de cada moneda")
-plt.savefig(CARPETA_SALIDA / "08_areas_monedas.png", dpi=150, bbox_inches="tight")
+plt.savefig(CARPETA_SALIDA / "09_areas_monedas.png", dpi=150, bbox_inches="tight")
 plt.show()
 
 # --- C. Valor de los dados ------------------------------------------------------------
@@ -361,7 +397,7 @@ for fila, dado in enumerate(dados):
     plt.subplot(len(dados), 3, 3 * fila + 3)
     imshow(img_huecos, title=f"Huecos (rojo) y puntos (verde): {dado['valor']}", color_img=True)
 plt.tight_layout()
-plt.savefig(CARPETA_SALIDA / "09_dados.png", dpi=150, bbox_inches="tight")
+plt.savefig(CARPETA_SALIDA / "10_dados.png", dpi=150, bbox_inches="tight")
 plt.show()
 
 # --- Resultado ------------------------------------------------------------------------
@@ -383,7 +419,7 @@ valores = ", ".join(str(dado["valor"]) for dado in dados)
 plt.figure(figsize=(12, 8))
 imshow(img_resultado, title=f"{len(monedas)} monedas y {len(dados)} dados (valores: {valores})", color_img=True)
 plt.legend(handles=leyenda, loc="lower left", fontsize=11)
-plt.savefig(CARPETA_SALIDA / "10_resultado.png", dpi=150, bbox_inches="tight")
+plt.savefig(CARPETA_SALIDA / "11_resultado.png", dpi=150, bbox_inches="tight")
 plt.show()
 
 print(f"\nResultado: {len(monedas)} monedas y {len(dados)} dados con valores {valores}")
